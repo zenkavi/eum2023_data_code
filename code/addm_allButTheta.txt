@@ -1,0 +1,75 @@
+model {
+
+    # Drift rate visible
+        dV.mu ~ dunif(.00001,50)
+        dV.pr ~ dgamma(1, .1)
+    
+    # Drift rate change
+        dD.mu ~ dunif(-50,50)
+        dD.pr ~ dgamma(1, .1)
+
+    # Attentional discounting visible
+        theta.mu ~ dnorm(.5, .3)T(-0.5, 1.5)
+        theta.pr ~ dgamma(1, .1)
+
+    # Noise visible
+        sigV.mu ~ dunif(.000001, 2)
+        sigV.pr ~ dgamma(1, .1)
+
+    # Noise change
+        sigD.mu ~ dunif(-2,2)
+        sigD.pr ~ dgamma(1, .1)
+
+    # Bias visible
+        bV.alpha <- bV.mu * bV.kappa
+        bV.beta <- (1-bV.mu) * bV.kappa
+        bV.mu ~ dbeta(2, 2)T(.01,  .99)
+        bV.kappa ~ dgamma(1, .5)
+
+    # Bias difference
+        bD.mu ~ dunif(-1, 1)
+        bD.pr ~ dgamma(1, .1)
+
+    for (p in 1:ns) { # subject level
+
+        dV[p] ~ dnorm(dV.mu, dV.pr)T(0.000001,50)
+        dD[p] ~ dnorm(dD.mu, dD.pr)
+
+        theta[p] ~ dnorm(theta.mu, theta.pr)T(-0.5,1.5)
+
+        sigV[p] ~ dnorm(sigV.mu, sigV.pr)T(0.00001,2)
+        sigD[p] ~ dnorm(sigD.mu, sigD.pr)
+
+        bV[p] ~ dbeta(bV.alpha, bV.beta)T(0.01,0.99)
+        bD[p] ~ dnorm(bD.mu, bD.pr)
+    }
+
+    for (i in 1:N) { # trial level
+
+    ## WIENER model, fixing the threshold to 2 and estimating the noise
+        y[i] ~ dwieners(2, tau[i], bias[i], driftrate[i], noise[i]) # actual DDM distribution
+
+        # calculate log likelihood
+        # see jags manual 6.3 for notes
+        loglike[i] <- logdensity.wieners(y[i], 2, tau[i], bias[i], driftrate[i], noise[i]) 
+
+        # noise
+        noise[i] <- sigV[idxP[i]] + sigD[idxP[i]]*hidden[i]
+
+        # generate trial-by-trial nDT
+        tau[i] <- ndt[i]
+
+        # generate trial-by-trial Bias
+        bias[i] <- bV[idxP[i]] + bD[idxP[i]]*hidden[i]
+
+        # Drift rate function, depends on the fixations and rt
+        driftrate[i] <- (dV[idxP[i]] + dD[idxP[i]]*hidden[i]) * ( (gazeL[i]*v_1[i] - (1-gazeL[i])*v_2[i]) + theta[idxP[i]] * ( (1-gazeL[i])*v_1[i] - gazeL[i]*v_2[i]) )
+
+        # The linear regression of the value of the two options in the choice set
+        v_1[i] <-  v_left[i]
+        v_2[i] <-  v_right[i]
+
+
+    }
+}
+

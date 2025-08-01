@@ -1,0 +1,60 @@
+model {
+
+    # Drift rate visible
+        d.mu ~ dunif(.00001,50)
+        d.pr ~ dgamma(1, .1)
+
+    # Attentional discounting visible
+        theta.mu ~ dnorm(.5, .3)T(-0.5, 1.5)
+        theta.pr ~ dgamma(1, .1)
+
+    # Noise visible
+        sig.mu ~ dunif(.000001, 2)
+        sig.pr ~ dgamma(1, .1)
+
+    # Bias visible
+        b.alpha <- b.mu * b.kappa
+        b.beta <- (1-b.mu) * b.kappa
+        b.mu ~ dbeta(2, 2)T(.01,  .99)
+        b.kappa ~ dgamma(1, .5)
+
+    for (p in 1:ns) { # subject level
+
+        d[p] ~ dnorm(d.mu, d.pr)T(0.000001,50)
+
+        theta[p] ~ dnorm(theta.mu, theta.pr)T(-0.5,1.5)
+
+        sig[p] ~ dnorm(sig.mu, sig.pr)T(0.00001,2)
+
+        b[p] ~ dbeta(b.alpha, b.beta)T(0.01,0.99)
+    }
+
+    for (i in 1:N) { # trial level
+
+    ## WIENER model, fixing the threshold to 2 and estimating the noise
+        y[i] ~ dwieners(2, tau[i], bias[i], driftrate[i], noise[i]) # actual DDM distribution
+
+        # calculate log likelihood
+        # see jags manual 6.3 for notes
+        loglike[i] <- logdensity.wieners(y[i], 2, tau[i], bias[i], driftrate[i], noise[i])
+
+        # noise
+        noise[i] <- sig[idxP[i]]
+
+        # generate trial-by-trial nDT
+        tau[i] <- ndt[i]
+
+        # generate trial-by-trial Bias
+        bias[i] <- b[idxP[i]]
+
+        # Drift rate function, depends on the fixations and rt
+        driftrate[i] <- d[idxP[i]] * ( (gazeL[i]*v_1[i] - (1-gazeL[i])*v_2[i]) + theta[idxP[i]] * ( (1-gazeL[i])*v_1[i] - gazeL[i]*v_2[i]) )
+
+        # The linear regression of the value of the two options in the choice set
+        v_1[i] <-  v_left[i]
+        v_2[i] <-  v_right[i]
+
+
+    }
+}
+
